@@ -205,10 +205,6 @@ enum FMFPayload {
 }
 
 pub struct FindMyClient<P: AnisetteProvider> {
-    pub conn: APSConnection,
-    pub identity: IdentityManager,
-    _interest_token: APSInterestToken,
-    pub daemon: DebugMutex<FindMyFriendsClient<P>>,
     config: Arc<dyn OSConfig>,
     pub state: Arc<FindMyStateManager>,
     pub container: Mutex<Option<Arc<CloudKitOpenContainer<'static, P>>>>,
@@ -805,13 +801,8 @@ const FIND_MY_SERVICE: PCSService = PCSService {
 };
 
 impl<P: AnisetteProvider> FindMyClient<P> {
-    pub async fn new(conn: APSConnection, client: Arc<CloudKitClient<P>>, keychain: Arc<KeychainClient<P>>, config: Arc<dyn OSConfig>, state: Arc<FindMyStateManager>, token_provider: Arc<TokenProvider<P>>, anisette: ArcAnisetteClient<P>, identity: IdentityManager) -> Result<FindMyClient<P>, PushError> {
-        let daemon = FindMyFriendsClient::new(config.as_ref(), state.state.lock().await.dsid.clone(), token_provider.clone(), conn.clone(), anisette.clone(), true).await?;
+    pub async fn new(client: Arc<CloudKitClient<P>>, keychain: Arc<KeychainClient<P>>, config: Arc<dyn OSConfig>, state: Arc<FindMyStateManager>, token_provider: Arc<TokenProvider<P>>, anisette: ArcAnisetteClient<P>) -> Result<FindMyClient<P>, PushError> {
         Ok(FindMyClient {
-            _interest_token: conn.request_topics(&["com.apple.private.alloy.fmf", "com.apple.private.alloy.fmd", "com.apple.private.alloy.findmy.itemsharing-crossaccount"]).await,
-            conn,
-            identity,
-            daemon: DebugMutex::new(daemon),
             config,
             state,
             container: Mutex::new(None),
@@ -1076,9 +1067,9 @@ impl<P: AnisetteProvider> FindMyClient<P> {
 
 
 
-        item.share_state.send_circle_message(circle_id, &self.identity, ItemSharingMessage::new(&vec![ShareIdObject {
-            share_identifier: circle_id.to_string(),
-        }], 4 /* accept */)).await?;
+        // item.share_state.send_circle_message(circle_id, &self.identity, ItemSharingMessage::new(&vec![ShareIdObject {
+        //     share_identifier: circle_id.to_string(),
+        // }], 4 /* accept */)).await?;
 
 
         let mut circle_modified = circle.clone();
@@ -1385,9 +1376,9 @@ impl<P: AnisetteProvider> FindMyClient<P> {
         let mut state = self.state.state.lock().await;
         
         if remove_beacon {
-            state.share_state.send_circle_message(id, &self.identity, ItemSharingMessage::new(&vec![ShareIdObject {
-                share_identifier: id.to_string(),
-            }], 5 /* leave */)).await?;
+            // state.share_state.send_circle_message(id, &self.identity, ItemSharingMessage::new(&vec![ShareIdObject {
+            //     share_identifier: id.to_string(),
+            // }], 5 /* leave */)).await?;
         }
 
         let mut operations = vec![];
@@ -1604,84 +1595,84 @@ impl<P: AnisetteProvider> FindMyClient<P> {
         } else { Ok(Some((payload_data.share_identifier, attrs)))}
     }
 
-    pub async fn handle(&self, msg: APSMessage) -> Result<Vec<(String, String, BeaconAttributes)>, PushError> {
-        if let Some(IDSRecvMessage { message_unenc: Some(message), topic, token: Some(token), target: Some(target), sender: Some(sender), uuid: Some(uuid), ns_since_epoch: Some(ns_since_epoch), .. }) = self.identity.receive_message(msg, &["com.apple.private.alloy.fmf", "com.apple.private.alloy.fmd", "com.apple.private.alloy.findmy.itemsharing-crossaccount"]).await? {
-            let do_app_ack = || async {
-                let targets = self.identity.cache.lock().await.get_targets(&topic, &target, &[sender.clone()], &[MessageTarget::Token(token)])?;
-                self.identity.send_message(topic, IDSSendMessage {
-                    sender: target.clone(),
-                    raw: Raw::None,
-                    send_delivered: false,
-                    command: 244,
-                    no_response: true,
-                    id: Uuid::new_v4().to_string().to_uppercase(),
-                    scheduled_ms: None,
-                    queue_id: None,
-                    relay: None,
-                    extras: Dictionary::from_iter([
-                        // response for
-                        ("rI".to_string(), Value::Data(uuid.to_vec()))
-                    ]),
-                }, targets).await?;
-                Ok::<(), PushError>(())
-            };
+    // pub async fn handle(&self, msg: APSMessage) -> Result<Vec<(String, String, BeaconAttributes)>, PushError> {
+    //     if let Some(IDSRecvMessage { message_unenc: Some(message), topic, token: Some(token), target: Some(target), sender: Some(sender), uuid: Some(uuid), ns_since_epoch: Some(ns_since_epoch), .. }) = self.identity.receive_message(msg, &["com.apple.private.alloy.fmf", "com.apple.private.alloy.fmd", "com.apple.private.alloy.findmy.itemsharing-crossaccount"]).await? {
+    //         let do_app_ack = || async {
+    //             let targets = self.identity.cache.lock().await.get_targets(&topic, &target, &[sender.clone()], &[MessageTarget::Token(token)])?;
+    //             self.identity.send_message(topic, IDSSendMessage {
+    //                 sender: target.clone(),
+    //                 raw: Raw::None,
+    //                 send_delivered: false,
+    //                 command: 244,
+    //                 no_response: true,
+    //                 id: Uuid::new_v4().to_string().to_uppercase(),
+    //                 scheduled_ms: None,
+    //                 queue_id: None,
+    //                 relay: None,
+    //                 extras: Dictionary::from_iter([
+    //                     // response for
+    //                     ("rI".to_string(), Value::Data(uuid.to_vec()))
+    //                 ]),
+    //             }, targets).await?;
+    //             Ok::<(), PushError>(())
+    //         };
             
-            if topic == "com.apple.private.alloy.findmy.itemsharing-crossaccount" {
-                let parsed: ItemSharingMessage = message.plist()?;
+    //         if topic == "com.apple.private.alloy.findmy.itemsharing-crossaccount" {
+    //             let parsed: ItemSharingMessage = message.plist()?;
 
-                let payload_data: Value = plist::from_bytes(parsed.payload.as_ref())?;
-                debug!("Message came in {} {payload_data:?}", parsed.r#type);
+    //             let payload_data: Value = plist::from_bytes(parsed.payload.as_ref())?;
+    //             debug!("Message came in {} {payload_data:?}", parsed.r#type);
 
-                match parsed.r#type {
-                    2 => {
-                        let Some(correlation_id) = self.identity.cache.lock().await.get_correlation_id(&topic, &target, &sender) else {
-                            warn!("Failed to get correlation id for sender!");
-                            return Ok(vec![])
-                        };
+    //             match parsed.r#type {
+    //                 2 => {
+    //                     let Some(correlation_id) = self.identity.cache.lock().await.get_correlation_id(&topic, &target, &sender) else {
+    //                         warn!("Failed to get correlation id for sender!");
+    //                         return Ok(vec![])
+    //                     };
                         
-                        let payload_data: Vec<IDSSharedItem> = plist::from_bytes(parsed.payload.as_ref())?;
-                        let mut results = vec![];
-                        for shared_item in payload_data {
-                            let Some(item) = self.add_shared_item(shared_item, sender.clone(), correlation_id.clone(), ns_since_epoch).await? else { continue };
-                            results.push((sender.clone(), item.0, item.1));
-                        }
-                        do_app_ack().await?;
-                        return Ok(results)
-                    },
-                    7 => {
-                        #[derive(Deserialize)]
-                        #[serde(rename_all = "camelCase")]
-                        struct DeleteItems {
-                            circle_identifiers: Vec<String>
-                        }
+    //                     let payload_data: Vec<IDSSharedItem> = plist::from_bytes(parsed.payload.as_ref())?;
+    //                     let mut results = vec![];
+    //                     for shared_item in payload_data {
+    //                         let Some(item) = self.add_shared_item(shared_item, sender.clone(), correlation_id.clone(), ns_since_epoch).await? else { continue };
+    //                         results.push((sender.clone(), item.0, item.1));
+    //                     }
+    //                     do_app_ack().await?;
+    //                     return Ok(results)
+    //                 },
+    //                 7 => {
+    //                     #[derive(Deserialize)]
+    //                     #[serde(rename_all = "camelCase")]
+    //                     struct DeleteItems {
+    //                         circle_identifiers: Vec<String>
+    //                     }
 
-                        let payload_data: Vec<DeleteItems> = plist::from_bytes(parsed.payload.as_ref())?;
-                        for payload in payload_data {
-                            for circle in payload.circle_identifiers {
-                                self.delete_shared_item(&circle, true).await?;
-                            }
-                        }
-                    }
-                    _ => {
+    //                     let payload_data: Vec<DeleteItems> = plist::from_bytes(parsed.payload.as_ref())?;
+    //                     for payload in payload_data {
+    //                         for circle in payload.circle_identifiers {
+    //                             self.delete_shared_item(&circle, true).await?;
+    //                         }
+    //                     }
+    //                 }
+    //                 _ => {
                         
-                    }
-                }
-                return Ok(vec![])
-            }
-            let parsed: FMFPayload = message.plist()?;
-            debug!("Find my IDS message came in as {}", encode_hex(&uuid));
-            match parsed {
-                FMFPayload::MappingPacket { p } => {
-                    do_app_ack().await?;
-                    debug!("Importing find my token {p}!");
+    //                 }
+    //             }
+    //             return Ok(vec![])
+    //         }
+    //         let parsed: FMFPayload = message.plist()?;
+    //         debug!("Find my IDS message came in as {}", encode_hex(&uuid));
+    //         match parsed {
+    //             FMFPayload::MappingPacket { p } => {
+    //                 do_app_ack().await?;
+    //                 debug!("Importing find my token {p}!");
 
-                    self.daemon.lock().await.import(self.config.as_ref(), &p).await?;
-                    debug!("Imported find my token {p}!");
-                }
-            }
-        }
-        Ok(vec![])
-    }
+    //                 self.daemon.lock().await.import(self.config.as_ref(), &p).await?;
+    //                 debug!("Imported find my token {p}!");
+    //             }
+    //         }
+    //     }
+    //     Ok(vec![])
+    // }
 }
 
 #[derive(Serialize, Deserialize)]

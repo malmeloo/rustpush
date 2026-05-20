@@ -37,21 +37,22 @@ struct ActivationRequest {
 
 macro_rules! include_cert {
     ($name:literal) => {
-        (include_bytes!(concat!("../certs/fairplay/", $name, ".crt")), include_bytes!(concat!("../certs/fairplay/", $name, ".pem")))
+        (include_bytes!(concat!("../certs/legacy-fairplay/", $name, ".crt")), include_bytes!(concat!("../certs/legacy-fairplay/", $name, ".pem")))
     };
 }
 
 const FAIRPLAY_KEYS: &[(&'static [u8], &'static [u8])] = &[
-    include_cert!("4056631661436364584235346952193"),
-    include_cert!("4056631661436364584235346952194"),
-    include_cert!("4056631661436364584235346952195"),
-    include_cert!("4056631661436364584235346952196"),
-    include_cert!("4056631661436364584235346952197"),
-    include_cert!("4056631661436364584235346952198"),
-    include_cert!("4056631661436364584235346952199"),
-    include_cert!("4056631661436364584235346952200"),
-    include_cert!("4056631661436364584235346952201"),
-    include_cert!("4056631661436364584235346952208"),
+    include_cert!("fairplay"),
+    // include_cert!("4056631661436364584235346952193"),
+    // include_cert!("4056631661436364584235346952194"),
+    // include_cert!("4056631661436364584235346952195"),
+    // include_cert!("4056631661436364584235346952196"),
+    // include_cert!("4056631661436364584235346952197"),
+    // include_cert!("4056631661436364584235346952198"),
+    // include_cert!("4056631661436364584235346952199"),
+    // include_cert!("4056631661436364584235346952200"),
+    // include_cert!("4056631661436364584235346952201"),
+    // include_cert!("4056631661436364584235346952208"),
 ];
 
 fn fairplay_sign(data: &[u8]) -> Result<(&'static [u8], Vec<u8>), PushError> {
